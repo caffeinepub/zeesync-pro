@@ -1,0 +1,150 @@
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* ZeeSync Pro — Deep Navy + Cyan Accent */
+    --background: 0.97 0.005 240;
+    --foreground: 0.15 0.025 250;
+
+    --card: 1 0 0;
+    --card-foreground: 0.15 0.025 250;
+
+    --popover: 1 0 0;
+    --popover-foreground: 0.15 0.025 250;
+
+    --primary: 0.28 0.09 255;
+    --primary-foreground: 0.98 0.005 240;
+
+    --secondary: 0.92 0.015 240;
+    --secondary-foreground: 0.28 0.09 255;
+
+    --muted: 0.94 0.01 240;
+    --muted-foreground: 0.52 0.03 250;
+
+    --accent: 0.72 0.18 200;
+    --accent-foreground: 0.1 0.04 250;
+
+    --destructive: 0.55 0.22 25;
+    --destructive-foreground: 0.98 0.005 25;
+
+    --success: 0.58 0.18 145;
+    --success-foreground: 0.98 0.005 145;
+
+    --warning: 0.7 0.18 65;
+    --warning-foreground: 0.15 0.04 65;
+
+    --border: 0.88 0.015 240;
+    --input: 0.88 0.015 240;
+    --ring: 0.72 0.18 200;
+
+    --radius: 0.75rem;
+
+    --chart-1: 0.55 0.18 255;
+    --chart-2: 0.58 0.18 145;
+    --chart-3: 0.7 0.18 65;
+    --chart-4: 0.55 0.22 25;
+    --chart-5: 0.72 0.18 200;
+
+    --sidebar: 0.18 0.055 255;
+    --sidebar-foreground: 0.95 0.01 240;
+    --sidebar-primary: 0.72 0.18 200;
+    --sidebar-primary-foreground: 0.1 0.04 250;
+    --sidebar-accent: 0.25 0.07 255;
+    --sidebar-accent-foreground: 0.95 0.01 240;
+    --sidebar-border: 0.3 0.07 255;
+    --sidebar-ring: 0.72 0.18 200;
+
+    /* App-specific tokens */
+    --navy: 0.18 0.06 255;
+    --navy-deep: 0.12 0.07 258;
+    --cyan: 0.72 0.18 200;
+    --status-ontime: 0.58 0.18 145;
+    --status-late: 0.7 0.18 65;
+    --status-missed: 0.55 0.22 25;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: "Bricolage Grotesque", sans-serif;
+  }
+}
+
+@layer utilities {
+  .bg-navy {
+    background-color: oklch(var(--navy));
+  }
+  .bg-navy-deep {
+    background-color: oklch(var(--navy-deep));
+  }
+  .text-navy {
+    color: oklch(var(--navy));
+  }
+  .bg-cyan-accent {
+    background-color: oklch(var(--cyan));
+  }
+  .text-cyan-accent {
+    color: oklch(var(--cyan));
+  }
+  .status-ontime {
+    background-color: oklch(var(--status-ontime) / 0.15);
+    color: oklch(var(--status-ontime));
+    border-color: oklch(var(--status-ontime) / 0.3);
+  }
+  .status-late {
+    background-color: oklch(var(--status-late) / 0.15);
+    color: oklch(var(--status-late));
+    border-color: oklch(var(--status-late) / 0.3);
+  }
+  .status-missed {
+    background-color: oklch(var(--status-missed) / 0.15);
+    color: oklch(var(--status-missed));
+    border-color: oklch(var(--status-missed) / 0.3);
+  }
+  .countdown-urgent {
+    animation: pulse-urgent 1s ease-in-out infinite;
+  }
+  @keyframes pulse-urgent {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.6;
+    }
+  }
+  .confetti-burst {
+    animation: confetti 0.6s ease-out forwards;
+  }
+  @keyframes confetti {
+    0% {
+      transform: scale(0.8);
+      opacity: 0;
+    }
+    50% {
+      transform: scale(1.08);
+    }
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+}
