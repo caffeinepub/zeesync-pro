@@ -1,106 +1,173 @@
-import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
-import { useEffect, useState } from "react";
-import { UserRole } from "./backend.d";
-import { useInternetIdentity } from "./hooks/useInternetIdentity";
-import { useMyProfile, useUserRole } from "./hooks/useQueries";
-import { AdminDashboard } from "./pages/AdminDashboard";
-import { BookerView } from "./pages/BookerView";
-import { ClaimNamePage } from "./pages/ClaimNamePage";
-import { LoginPage } from "./pages/LoginPage";
+import { useState } from "react";
+import {
+  type Booking,
+  type ChatMessage,
+  INITIAL_BOOKINGS,
+  INITIAL_CHATS,
+  WORKER_JOB_REQUESTS,
+} from "./data/seedData";
+import { ChatScreen } from "./pages/ChatScreen";
+import { CustomerBookings } from "./pages/CustomerBookings";
+import { CustomerHome } from "./pages/CustomerHome";
+import { JobRequestForm } from "./pages/JobRequestForm";
+import { LandingPage } from "./pages/LandingPage";
+import { PhoneLogin } from "./pages/PhoneLogin";
+import { WorkerDashboard } from "./pages/WorkerDashboard";
+import { WorkerProfilePage } from "./pages/WorkerProfilePage";
 
-function LoadingScreen() {
-  return (
-    <div
-      className="min-h-screen flex flex-col items-center justify-center gap-4"
-      style={{
-        background:
-          "linear-gradient(160deg, oklch(0.12 0.07 258) 0%, oklch(0.18 0.06 255) 60%, oklch(0.22 0.05 250) 100%)",
-      }}
-    >
-      <div
-        className="w-14 h-14 rounded-2xl flex items-center justify-center animate-pulse"
-        style={{ background: "oklch(0.72 0.18 200)" }}
-      >
-        <span
-          className="text-2xl font-bold"
-          style={{ color: "oklch(0.12 0.07 258)" }}
-        >
-          Z
-        </span>
-      </div>
-      <p
-        className="text-sm font-medium"
-        style={{ color: "oklch(0.72 0.18 200)" }}
-      >
-        Loading ZeeSync Pro...
-      </p>
-    </div>
-  );
+export type Screen =
+  | "landing"
+  | "login"
+  | "customer-home"
+  | "worker-profile"
+  | "job-request"
+  | "customer-bookings"
+  | "chat"
+  | "worker-dashboard";
+
+export type UserRole = "customer" | "worker";
+
+export interface AppState {
+  screen: Screen;
+  role: UserRole | null;
+  selectedWorkerId: string | null;
+  bookings: Booking[];
+  chats: ChatMessage[];
+  workerJobRequests: Booking[];
+  activeChatBookingId: string | null;
+  customerTab: "home" | "bookings" | "profile";
 }
 
 export default function App() {
-  const { identity, isInitializing } = useInternetIdentity();
-  const { data: role, isLoading: roleLoading } = useUserRole();
-  const { data: profile, isLoading: profileLoading } = useMyProfile();
-  const [claimedName, setClaimedName] = useState<string | null>(null);
+  const [state, setState] = useState<AppState>({
+    screen: "landing",
+    role: null,
+    selectedWorkerId: null,
+    bookings: INITIAL_BOOKINGS,
+    chats: INITIAL_CHATS,
+    workerJobRequests: WORKER_JOB_REQUESTS,
+    activeChatBookingId: null,
+    customerTab: "home",
+  });
 
-  const isLoggedIn = !!identity;
+  const navigate = (screen: Screen, extra?: Partial<AppState>) => {
+    setState((prev) => ({ ...prev, screen, ...extra }));
+  };
 
-  // Show loading while initializing identity or fetching role
-  if (isInitializing || (isLoggedIn && (roleLoading || profileLoading))) {
-    return (
-      <>
-        <LoadingScreen />
-        <Toaster position="top-center" richColors />
-      </>
-    );
-  }
+  const addBooking = (b: Booking) =>
+    setState((prev) => ({ ...prev, bookings: [b, ...prev.bookings] }));
+  const sendMessage = (msg: ChatMessage) =>
+    setState((prev) => ({ ...prev, chats: [...prev.chats, msg] }));
+  const handleAcceptJob = (id: string) =>
+    setState((prev) => ({
+      ...prev,
+      workerJobRequests: prev.workerJobRequests.map((j) =>
+        j.id === id ? { ...j, status: "accepted" as const } : j,
+      ),
+    }));
+  const handleRejectJob = (id: string) =>
+    setState((prev) => ({
+      ...prev,
+      workerJobRequests: prev.workerJobRequests.map((j) =>
+        j.id === id ? { ...j, status: "rejected" as const } : j,
+      ),
+    }));
+  const markReviewLeft = (id: string) =>
+    setState((prev) => ({
+      ...prev,
+      bookings: prev.bookings.map((b) =>
+        b.id === id ? { ...b, reviewLeft: true } : b,
+      ),
+    }));
 
-  // Not logged in
-  if (!isLoggedIn) {
-    return (
-      <>
-        <LoginPage />
-        <Toaster position="top-center" richColors />
-      </>
-    );
-  }
-
-  // Admin
-  if (role === UserRole.admin) {
-    return (
-      <>
-        <AdminDashboard />
-        <Toaster position="top-center" richColors />
-      </>
-    );
-  }
-
-  // User (order booker) — check if they have a profile
-  if (role === UserRole.user) {
-    const name = claimedName ?? profile;
-    if (!name) {
-      return (
-        <>
-          <ClaimNamePage onClaimed={(n) => setClaimedName(n)} />
-          <Toaster position="top-center" richColors />
-        </>
-      );
+  const renderScreen = () => {
+    switch (state.screen) {
+      case "landing":
+        return <LandingPage onLogin={() => navigate("login")} />;
+      case "login":
+        return (
+          <PhoneLogin
+            onCustomerLogin={() =>
+              navigate("customer-home", { role: "customer" })
+            }
+            onWorkerLogin={() =>
+              navigate("worker-dashboard", { role: "worker" })
+            }
+          />
+        );
+      case "customer-home":
+        return (
+          <CustomerHome
+            onViewWorker={(id) =>
+              navigate("worker-profile", { selectedWorkerId: id })
+            }
+            onViewBookings={() => navigate("customer-bookings")}
+            onLogout={() => navigate("landing")}
+          />
+        );
+      case "worker-profile":
+        return (
+          <WorkerProfilePage
+            workerId={state.selectedWorkerId!}
+            onBack={() => navigate("customer-home")}
+            onRequestService={(id) =>
+              navigate("job-request", { selectedWorkerId: id })
+            }
+          />
+        );
+      case "job-request":
+        return (
+          <JobRequestForm
+            workerId={state.selectedWorkerId!}
+            onBack={() => navigate("worker-profile")}
+            onSubmit={(b) => {
+              addBooking(b);
+              navigate("customer-bookings");
+            }}
+          />
+        );
+      case "customer-bookings":
+        return (
+          <CustomerBookings
+            bookings={state.bookings}
+            onBack={() => navigate("customer-home")}
+            onOpenChat={(bookingId) =>
+              navigate("chat", { activeChatBookingId: bookingId })
+            }
+            onMarkReview={markReviewLeft}
+          />
+        );
+      case "chat":
+        return (
+          <ChatScreen
+            bookingId={state.activeChatBookingId!}
+            bookings={state.bookings}
+            messages={state.chats.filter(
+              (m) => m.bookingId === state.activeChatBookingId,
+            )}
+            onBack={() => navigate("customer-bookings")}
+            onSend={sendMessage}
+          />
+        );
+      case "worker-dashboard":
+        return (
+          <WorkerDashboard
+            jobRequests={state.workerJobRequests}
+            onAccept={handleAcceptJob}
+            onReject={handleRejectJob}
+            onLogout={() => navigate("landing")}
+          />
+        );
+      default:
+        return <LandingPage onLogin={() => navigate("login")} />;
     }
-    return (
-      <>
-        <BookerView bookerName={name} />
-        <Toaster position="top-center" richColors />
-      </>
-    );
-  }
+  };
 
-  // Guest — show login
   return (
-    <>
-      <LoginPage />
+    <div className="min-h-dvh bg-muted">
+      {renderScreen()}
       <Toaster position="top-center" richColors />
-    </>
+    </div>
   );
 }
