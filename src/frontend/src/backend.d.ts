@@ -9,6 +9,7 @@ export interface None {
 export type Option<T> = Some<T> | None;
 export interface BookerStats {
     total: bigint;
+    pendingApprovals: bigint;
     bookerId: Principal;
     late: bigint;
     missed: bigint;
@@ -21,12 +22,10 @@ export interface AdminStats {
     overallPerformancePct: number;
     late: bigint;
     missed: bigint;
+    pendingApprovalsCount: bigint;
     bookerBreakdown: Array<BookerStats>;
     totalRecords: bigint;
     onTime: bigint;
-}
-export interface UserProfile {
-    name: string;
 }
 export interface SyncRecord {
     id: bigint;
@@ -35,12 +34,22 @@ export interface SyncRecord {
     date: string;
     orderNo: string;
     bookerName: string;
+    approvalStatus: ApprovalStatus;
+    approvalNote?: string;
     syncTime: bigint;
     shopName: string;
     amount: number;
     gpsLat?: number;
     gpsLng?: number;
     reason?: string;
+}
+export interface UserProfile {
+    name: string;
+}
+export enum ApprovalStatus {
+    pending = "pending",
+    approved = "approved",
+    rejected = "rejected"
 }
 export enum SyncStatus {
     late = "late",
@@ -53,6 +62,13 @@ export enum UserRole {
     guest = "guest"
 }
 export interface backendInterface {
+    approveRecord(id: bigint, note: string | null): Promise<{
+        __kind__: "ok";
+        ok: SyncRecord;
+    } | {
+        __kind__: "err";
+        err: string;
+    }>;
     assignCallerUserRole(user: Principal, role: UserRole): Promise<void>;
     claimBookerName(name: string): Promise<{
         __kind__: "ok";
@@ -69,12 +85,20 @@ export interface backendInterface {
     getMyProfile(): Promise<string | null>;
     getMyRecords(): Promise<Array<SyncRecord>>;
     getMyStats(): Promise<BookerStats>;
+    getPendingApprovals(): Promise<Array<SyncRecord>>;
     getUserProfile(user: Principal): Promise<UserProfile | null>;
     isCallerAdmin(): Promise<boolean>;
     listBookers(): Promise<Array<[Principal, string]>>;
     registerBooker(name: string): Promise<{
         __kind__: "ok";
         ok: string;
+    } | {
+        __kind__: "err";
+        err: string;
+    }>;
+    rejectRecord(id: bigint, note: string | null): Promise<{
+        __kind__: "ok";
+        ok: SyncRecord;
     } | {
         __kind__: "err";
         err: string;

@@ -6,12 +6,14 @@ import Float "mo:core/Float";
 import Nat "mo:core/Nat";
 import Int "mo:core/Int";
 import Iter "mo:core/Iter";
-import Order "mo:core/Order";
 import List "mo:core/List";
+import Order "mo:core/Order";
 import Principal "mo:core/Principal";
 import Runtime "mo:core/Runtime";
 import AccessControl "authorization/access-control";
 import MixinAuthorization "authorization/MixinAuthorization";
+
+
 
 actor {
   // Initialize the access control system
@@ -23,6 +25,12 @@ actor {
     #onTime;
     #late;
     #missed;
+  };
+
+  type ApprovalStatus = {
+    #approved;
+    #pending;
+    #rejected;
   };
 
   type SyncRecord = {
@@ -38,6 +46,8 @@ actor {
     gpsLat : ?Float;
     gpsLng : ?Float;
     date : Text;
+    approvalStatus : ApprovalStatus;
+    approvalNote : ?Text;
   };
 
   type BookerStats = {
@@ -49,6 +59,7 @@ actor {
     missed : Nat;
     performancePct : Float;
     currentStreak : Nat;
+    pendingApprovals : Nat;
   };
 
   type AdminStats = {
@@ -58,6 +69,7 @@ actor {
     missed : Nat;
     overallPerformancePct : Float;
     bookerBreakdown : [BookerStats];
+    pendingApprovalsCount : Nat;
   };
 
   public type UserProfile = {
@@ -137,10 +149,11 @@ actor {
   };
 
   public query ({ caller }) func getUserProfile(user : Principal) : async ?UserProfile {
-    if (caller != user and not AccessControl.isAdmin(accessControlState, caller)) {
+    if (caller == user or AccessControl.isAdmin(accessControlState, caller)) {
+      userProfiles.get(user);
+    } else {
       Runtime.trap("Unauthorized: Can only view your own profile");
     };
-    userProfiles.get(user);
   };
 
   public shared ({ caller }) func saveCallerUserProfile(profile : UserProfile) : async () {
@@ -178,6 +191,11 @@ actor {
       return #err("Reason required for missed syncs");
     };
 
+    let approvalStatus = switch (status) {
+      case (#onTime) { #approved };
+      case (_) { #pending };
+    };
+
     let record : SyncRecord = {
       id = nextId;
       bookerId;
@@ -191,6 +209,8 @@ actor {
       gpsLat;
       gpsLng;
       date;
+      approvalStatus;
+      approvalNote = null;
     };
 
     syncRecords.add(nextId, record);
@@ -225,26 +245,20 @@ actor {
     };
 
     let allRecords = syncRecords.values().toArray();
-    let myRecords = allRecords.filter(
-      func(record) { record.bookerId == bookerId },
-    );
+    let myRecords = allRecords.filter(func(record) { record.bookerId == bookerId });
 
     let total = myRecords.size();
-    let onTime = myRecords.filter(
-      func(record) { record.status == #onTime },
-    ).size();
-    let late = myRecords.filter(
-      func(record) { record.status == #late },
-    ).size();
-    let missed = myRecords.filter(
-      func(record) { record.status == #missed },
-    ).size();
+    let onTime = myRecords.filter(func(record) { record.status == #onTime }).size();
+    let late = myRecords.filter(func(record) { record.status == #late }).size();
+    let missed = myRecords.filter(func(record) { record.status == #missed }).size();
 
     let performancePct = if (total > 0) {
       (onTime * 100).toFloat() / total.toFloat();
     } else { 0.0 };
 
     let currentStreak = 0;
+
+    let pendingApprovals = myRecords.filter(func(record) { record.approvalStatus == #pending }).size();
 
     {
       bookerName;
@@ -255,6 +269,7 @@ actor {
       missed;
       performancePct;
       currentStreak;
+      pendingApprovals;
     };
   };
 
@@ -279,64 +294,7 @@ actor {
       Runtime.trap("Unauthorized: Only admins can view admin stats");
     };
 
-    let allRecords = syncRecords.values().toArray();
-    let totalRecords = allRecords.size();
-    let onTime = allRecords.filter(
-      func(record) { record.status == #onTime },
-    ).size();
-    let late = allRecords.filter(
-      func(record) { record.status == #late },
-    ).size();
-    let missed = allRecords.filter(
-      func(record) { record.status == #missed },
-    ).size();
-
-    let overallPerformancePct = if (totalRecords > 0) {
-      (onTime * 100).toFloat() / totalRecords.toFloat();
-    } else { 0.0 };
-
-    let bookerBreakdown = bookerNames.entries().toArray().map(
-      func((bookerId, bookerName)) {
-        let bookerRecords = allRecords.filter(
-          func(record) { record.bookerId == bookerId },
-        );
-
-        let total = bookerRecords.size();
-        let onTime = bookerRecords.filter(
-          func(record) { record.status == #onTime },
-        ).size();
-        let late = bookerRecords.filter(
-          func(record) { record.status == #late },
-        ).size();
-        let missed = bookerRecords.filter(
-          func(record) { record.status == #missed },
-        ).size();
-
-        let performancePct = if (total > 0) {
-          (onTime * 100).toFloat() / total.toFloat();
-        } else { 0.0 };
-
-        {
-          bookerName;
-          bookerId;
-          total;
-          onTime;
-          late;
-          missed;
-          performancePct;
-          currentStreak = 0;
-        };
-      },
-    );
-
-    {
-      totalRecords;
-      onTime;
-      late;
-      missed;
-      overallPerformancePct;
-      bookerBreakdown;
-    };
+    calculateAdminStats(syncRecords.values().toArray(), null);
   };
 
   public query ({ caller }) func getAdminStatsByDate(date : Text) : async AdminStats {
@@ -345,44 +303,38 @@ actor {
       Runtime.trap("Unauthorized: Only admins can view admin stats");
     };
 
-    let allRecords = syncRecords.values().toArray().filter(
-      func(record) { record.date == date },
-    );
-    let totalRecords = allRecords.size();
-    let onTime = allRecords.filter(
-      func(record) { record.status == #onTime },
-    ).size();
-    let late = allRecords.filter(
-      func(record) { record.status == #late },
-    ).size();
-    let missed = allRecords.filter(
-      func(record) { record.status == #missed },
-    ).size();
+    let filteredRecords = syncRecords.values().toArray().filter(func(record) { record.date == date });
+    calculateAdminStats(filteredRecords, ?date);
+  };
+
+  func calculateAdminStats(records : [SyncRecord], _dateFilter : ?Text) : AdminStats {
+    let totalRecords = records.size();
+    let onTime = records.filter(func(record) { record.status == #onTime }).size();
+    let late = records.filter(func(record) { record.status == #late }).size();
+    let missed = records.filter(func(record) { record.status == #missed }).size();
 
     let overallPerformancePct = if (totalRecords > 0) {
       (onTime * 100).toFloat() / totalRecords.toFloat();
     } else { 0.0 };
 
+    let pendingApprovalsCount = records.filter(func(record) { record.approvalStatus == #pending }).size();
+
     let bookerBreakdown = bookerNames.entries().toArray().map(
       func((bookerId, bookerName)) {
-        let bookerRecords = allRecords.filter(
-          func(record) { record.bookerId == bookerId },
-        );
+        let bookerRecords = records.filter(func(record) { record.bookerId == bookerId });
 
         let total = bookerRecords.size();
-        let onTime = bookerRecords.filter(
-          func(record) { record.status == #onTime },
-        ).size();
-        let late = bookerRecords.filter(
-          func(record) { record.status == #late },
-        ).size();
-        let missed = bookerRecords.filter(
-          func(record) { record.status == #missed },
-        ).size();
+        let onTime = bookerRecords.filter(func(record) { record.status == #onTime }).size();
+        let late = bookerRecords.filter(func(record) { record.status == #late }).size();
+        let missed = bookerRecords.filter(func(record) { record.status == #missed }).size();
 
         let performancePct = if (total > 0) {
           (onTime * 100).toFloat() / total.toFloat();
         } else { 0.0 };
+
+        let currentStreak = 0;
+
+        let pendingApprovals = bookerRecords.filter(func(record) { record.approvalStatus == #pending }).size();
 
         {
           bookerName;
@@ -392,9 +344,10 @@ actor {
           late;
           missed;
           performancePct;
-          currentStreak = 0;
+          currentStreak;
+          pendingApprovals;
         };
-      },
+      }
     );
 
     {
@@ -404,6 +357,66 @@ actor {
       missed;
       overallPerformancePct;
       bookerBreakdown;
+      pendingApprovalsCount;
+    };
+  };
+
+  public query ({ caller }) func getPendingApprovals() : async [SyncRecord] {
+    // Admin only
+    if (not (AccessControl.hasPermission(accessControlState, caller, #admin))) {
+      Runtime.trap("Unauthorized: Only admins can view pending approvals");
+    };
+
+    syncRecords.values().toArray().filter<SyncRecord>(
+      func(record) {
+        record.approvalStatus == #pending;
+      }
+    );
+  };
+
+  public shared ({ caller }) func approveRecord(id : Nat, note : ?Text) : async { #ok : SyncRecord; #err : Text } {
+    // Admin only
+    if (not (AccessControl.hasPermission(accessControlState, caller, #admin))) {
+      Runtime.trap("Unauthorized: Only admins can approve records");
+    };
+
+    switch (syncRecords.get(id)) {
+      case (?record) {
+        if (record.approvalStatus != #pending) {
+          return #err("Record already reviewed");
+        };
+
+        let updatedRecord : SyncRecord = { record with
+          approvalStatus = #approved;
+          approvalNote = note;
+        };
+        syncRecords.add(id, updatedRecord);
+        #ok(updatedRecord);
+      };
+      case (null) { #err("Record not found") };
+    };
+  };
+
+  public shared ({ caller }) func rejectRecord(id : Nat, note : ?Text) : async { #ok : SyncRecord; #err : Text } {
+    // Admin only
+    if (not (AccessControl.hasPermission(accessControlState, caller, #admin))) {
+      Runtime.trap("Unauthorized: Only admins can reject records");
+    };
+
+    switch (syncRecords.get(id)) {
+      case (?record) {
+        if (record.approvalStatus != #pending) {
+          return #err("Record already reviewed");
+        };
+
+        let updatedRecord : SyncRecord = { record with
+          approvalStatus = #rejected;
+          approvalNote = note;
+        };
+        syncRecords.add(id, updatedRecord);
+        #ok(updatedRecord);
+      };
+      case (null) { #err("Record not found") };
     };
   };
 

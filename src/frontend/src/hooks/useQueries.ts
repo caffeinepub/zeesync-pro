@@ -87,6 +87,54 @@ export function useListBookers() {
   });
 }
 
+export function usePendingApprovals() {
+  const { actor, isFetching } = useActor();
+  return useQuery<SyncRecord[]>({
+    queryKey: ["pendingApprovals"],
+    queryFn: async () => {
+      if (!actor) return [];
+      return actor.getPendingApprovals();
+    },
+    enabled: !!actor && !isFetching,
+  });
+}
+
+export function useApproveRecord() {
+  const { actor } = useActor();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, note }: { id: bigint; note: string | null }) => {
+      if (!actor) throw new Error("Not connected");
+      const result = await actor.approveRecord(id, note);
+      if (result.__kind__ === "err") throw new Error(result.err);
+      return result.ok;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["pendingApprovals"] });
+      qc.invalidateQueries({ queryKey: ["allRecords"] });
+      qc.invalidateQueries({ queryKey: ["adminStats"] });
+    },
+  });
+}
+
+export function useRejectRecord() {
+  const { actor } = useActor();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, note }: { id: bigint; note: string | null }) => {
+      if (!actor) throw new Error("Not connected");
+      const result = await actor.rejectRecord(id, note);
+      if (result.__kind__ === "err") throw new Error(result.err);
+      return result.ok;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["pendingApprovals"] });
+      qc.invalidateQueries({ queryKey: ["allRecords"] });
+      qc.invalidateQueries({ queryKey: ["adminStats"] });
+    },
+  });
+}
+
 export function useSubmitSync() {
   const { actor } = useActor();
   const qc = useQueryClient();

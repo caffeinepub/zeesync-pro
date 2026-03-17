@@ -8,6 +8,32 @@
 
 import { IDL } from '@icp-sdk/core/candid';
 
+export const SyncStatus = IDL.Variant({
+  'late' : IDL.Null,
+  'missed' : IDL.Null,
+  'onTime' : IDL.Null,
+});
+export const ApprovalStatus = IDL.Variant({
+  'pending' : IDL.Null,
+  'approved' : IDL.Null,
+  'rejected' : IDL.Null,
+});
+export const SyncRecord = IDL.Record({
+  'id' : IDL.Nat,
+  'status' : SyncStatus,
+  'bookerId' : IDL.Principal,
+  'date' : IDL.Text,
+  'orderNo' : IDL.Text,
+  'bookerName' : IDL.Text,
+  'approvalStatus' : ApprovalStatus,
+  'approvalNote' : IDL.Opt(IDL.Text),
+  'syncTime' : IDL.Int,
+  'shopName' : IDL.Text,
+  'amount' : IDL.Float64,
+  'gpsLat' : IDL.Opt(IDL.Float64),
+  'gpsLng' : IDL.Opt(IDL.Float64),
+  'reason' : IDL.Opt(IDL.Text),
+});
 export const UserRole = IDL.Variant({
   'admin' : IDL.Null,
   'user' : IDL.Null,
@@ -15,6 +41,7 @@ export const UserRole = IDL.Variant({
 });
 export const BookerStats = IDL.Record({
   'total' : IDL.Nat,
+  'pendingApprovals' : IDL.Nat,
   'bookerId' : IDL.Principal,
   'late' : IDL.Nat,
   'missed' : IDL.Nat,
@@ -27,33 +54,20 @@ export const AdminStats = IDL.Record({
   'overallPerformancePct' : IDL.Float64,
   'late' : IDL.Nat,
   'missed' : IDL.Nat,
+  'pendingApprovalsCount' : IDL.Nat,
   'bookerBreakdown' : IDL.Vec(BookerStats),
   'totalRecords' : IDL.Nat,
   'onTime' : IDL.Nat,
-});
-export const SyncStatus = IDL.Variant({
-  'late' : IDL.Null,
-  'missed' : IDL.Null,
-  'onTime' : IDL.Null,
-});
-export const SyncRecord = IDL.Record({
-  'id' : IDL.Nat,
-  'status' : SyncStatus,
-  'bookerId' : IDL.Principal,
-  'date' : IDL.Text,
-  'orderNo' : IDL.Text,
-  'bookerName' : IDL.Text,
-  'syncTime' : IDL.Int,
-  'shopName' : IDL.Text,
-  'amount' : IDL.Float64,
-  'gpsLat' : IDL.Opt(IDL.Float64),
-  'gpsLng' : IDL.Opt(IDL.Float64),
-  'reason' : IDL.Opt(IDL.Text),
 });
 export const UserProfile = IDL.Record({ 'name' : IDL.Text });
 
 export const idlService = IDL.Service({
   '_initializeAccessControlWithSecret' : IDL.Func([IDL.Text], [], []),
+  'approveRecord' : IDL.Func(
+      [IDL.Nat, IDL.Opt(IDL.Text)],
+      [IDL.Variant({ 'ok' : SyncRecord, 'err' : IDL.Text })],
+      [],
+    ),
   'assignCallerUserRole' : IDL.Func([IDL.Principal, UserRole], [], []),
   'claimBookerName' : IDL.Func(
       [IDL.Text],
@@ -72,6 +86,7 @@ export const idlService = IDL.Service({
   'getMyProfile' : IDL.Func([], [IDL.Opt(IDL.Text)], ['query']),
   'getMyRecords' : IDL.Func([], [IDL.Vec(SyncRecord)], ['query']),
   'getMyStats' : IDL.Func([], [BookerStats], ['query']),
+  'getPendingApprovals' : IDL.Func([], [IDL.Vec(SyncRecord)], ['query']),
   'getUserProfile' : IDL.Func(
       [IDL.Principal],
       [IDL.Opt(UserProfile)],
@@ -86,6 +101,11 @@ export const idlService = IDL.Service({
   'registerBooker' : IDL.Func(
       [IDL.Text],
       [IDL.Variant({ 'ok' : IDL.Text, 'err' : IDL.Text })],
+      [],
+    ),
+  'rejectRecord' : IDL.Func(
+      [IDL.Nat, IDL.Opt(IDL.Text)],
+      [IDL.Variant({ 'ok' : SyncRecord, 'err' : IDL.Text })],
       [],
     ),
   'saveCallerUserProfile' : IDL.Func([UserProfile], [], []),
@@ -106,6 +126,32 @@ export const idlService = IDL.Service({
 export const idlInitArgs = [];
 
 export const idlFactory = ({ IDL }) => {
+  const SyncStatus = IDL.Variant({
+    'late' : IDL.Null,
+    'missed' : IDL.Null,
+    'onTime' : IDL.Null,
+  });
+  const ApprovalStatus = IDL.Variant({
+    'pending' : IDL.Null,
+    'approved' : IDL.Null,
+    'rejected' : IDL.Null,
+  });
+  const SyncRecord = IDL.Record({
+    'id' : IDL.Nat,
+    'status' : SyncStatus,
+    'bookerId' : IDL.Principal,
+    'date' : IDL.Text,
+    'orderNo' : IDL.Text,
+    'bookerName' : IDL.Text,
+    'approvalStatus' : ApprovalStatus,
+    'approvalNote' : IDL.Opt(IDL.Text),
+    'syncTime' : IDL.Int,
+    'shopName' : IDL.Text,
+    'amount' : IDL.Float64,
+    'gpsLat' : IDL.Opt(IDL.Float64),
+    'gpsLng' : IDL.Opt(IDL.Float64),
+    'reason' : IDL.Opt(IDL.Text),
+  });
   const UserRole = IDL.Variant({
     'admin' : IDL.Null,
     'user' : IDL.Null,
@@ -113,6 +159,7 @@ export const idlFactory = ({ IDL }) => {
   });
   const BookerStats = IDL.Record({
     'total' : IDL.Nat,
+    'pendingApprovals' : IDL.Nat,
     'bookerId' : IDL.Principal,
     'late' : IDL.Nat,
     'missed' : IDL.Nat,
@@ -125,33 +172,20 @@ export const idlFactory = ({ IDL }) => {
     'overallPerformancePct' : IDL.Float64,
     'late' : IDL.Nat,
     'missed' : IDL.Nat,
+    'pendingApprovalsCount' : IDL.Nat,
     'bookerBreakdown' : IDL.Vec(BookerStats),
     'totalRecords' : IDL.Nat,
     'onTime' : IDL.Nat,
-  });
-  const SyncStatus = IDL.Variant({
-    'late' : IDL.Null,
-    'missed' : IDL.Null,
-    'onTime' : IDL.Null,
-  });
-  const SyncRecord = IDL.Record({
-    'id' : IDL.Nat,
-    'status' : SyncStatus,
-    'bookerId' : IDL.Principal,
-    'date' : IDL.Text,
-    'orderNo' : IDL.Text,
-    'bookerName' : IDL.Text,
-    'syncTime' : IDL.Int,
-    'shopName' : IDL.Text,
-    'amount' : IDL.Float64,
-    'gpsLat' : IDL.Opt(IDL.Float64),
-    'gpsLng' : IDL.Opt(IDL.Float64),
-    'reason' : IDL.Opt(IDL.Text),
   });
   const UserProfile = IDL.Record({ 'name' : IDL.Text });
   
   return IDL.Service({
     '_initializeAccessControlWithSecret' : IDL.Func([IDL.Text], [], []),
+    'approveRecord' : IDL.Func(
+        [IDL.Nat, IDL.Opt(IDL.Text)],
+        [IDL.Variant({ 'ok' : SyncRecord, 'err' : IDL.Text })],
+        [],
+      ),
     'assignCallerUserRole' : IDL.Func([IDL.Principal, UserRole], [], []),
     'claimBookerName' : IDL.Func(
         [IDL.Text],
@@ -170,6 +204,7 @@ export const idlFactory = ({ IDL }) => {
     'getMyProfile' : IDL.Func([], [IDL.Opt(IDL.Text)], ['query']),
     'getMyRecords' : IDL.Func([], [IDL.Vec(SyncRecord)], ['query']),
     'getMyStats' : IDL.Func([], [BookerStats], ['query']),
+    'getPendingApprovals' : IDL.Func([], [IDL.Vec(SyncRecord)], ['query']),
     'getUserProfile' : IDL.Func(
         [IDL.Principal],
         [IDL.Opt(UserProfile)],
@@ -184,6 +219,11 @@ export const idlFactory = ({ IDL }) => {
     'registerBooker' : IDL.Func(
         [IDL.Text],
         [IDL.Variant({ 'ok' : IDL.Text, 'err' : IDL.Text })],
+        [],
+      ),
+    'rejectRecord' : IDL.Func(
+        [IDL.Nat, IDL.Opt(IDL.Text)],
+        [IDL.Variant({ 'ok' : SyncRecord, 'err' : IDL.Text })],
         [],
       ),
     'saveCallerUserProfile' : IDL.Func([UserProfile], [], []),

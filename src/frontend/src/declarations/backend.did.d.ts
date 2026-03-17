@@ -14,12 +14,17 @@ export interface AdminStats {
   'overallPerformancePct' : number,
   'late' : bigint,
   'missed' : bigint,
+  'pendingApprovalsCount' : bigint,
   'bookerBreakdown' : Array<BookerStats>,
   'totalRecords' : bigint,
   'onTime' : bigint,
 }
+export type ApprovalStatus = { 'pending' : null } |
+  { 'approved' : null } |
+  { 'rejected' : null };
 export interface BookerStats {
   'total' : bigint,
+  'pendingApprovals' : bigint,
   'bookerId' : Principal,
   'late' : bigint,
   'missed' : bigint,
@@ -35,6 +40,8 @@ export interface SyncRecord {
   'date' : string,
   'orderNo' : string,
   'bookerName' : string,
+  'approvalStatus' : ApprovalStatus,
+  'approvalNote' : [] | [string],
   'syncTime' : bigint,
   'shopName' : string,
   'amount' : number,
@@ -51,6 +58,11 @@ export type UserRole = { 'admin' : null } |
   { 'guest' : null };
 export interface _SERVICE {
   '_initializeAccessControlWithSecret' : ActorMethod<[string], undefined>,
+  'approveRecord' : ActorMethod<
+    [bigint, [] | [string]],
+    { 'ok' : SyncRecord } |
+      { 'err' : string }
+  >,
   'assignCallerUserRole' : ActorMethod<[Principal, UserRole], undefined>,
   'claimBookerName' : ActorMethod<
     [string],
@@ -65,12 +77,18 @@ export interface _SERVICE {
   'getMyProfile' : ActorMethod<[], [] | [string]>,
   'getMyRecords' : ActorMethod<[], Array<SyncRecord>>,
   'getMyStats' : ActorMethod<[], BookerStats>,
+  'getPendingApprovals' : ActorMethod<[], Array<SyncRecord>>,
   'getUserProfile' : ActorMethod<[Principal], [] | [UserProfile]>,
   'isCallerAdmin' : ActorMethod<[], boolean>,
   'listBookers' : ActorMethod<[], Array<[Principal, string]>>,
   'registerBooker' : ActorMethod<
     [string],
     { 'ok' : string } |
+      { 'err' : string }
+  >,
+  'rejectRecord' : ActorMethod<
+    [bigint, [] | [string]],
+    { 'ok' : SyncRecord } |
       { 'err' : string }
   >,
   'saveCallerUserProfile' : ActorMethod<[UserProfile], undefined>,
